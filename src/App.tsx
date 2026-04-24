@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { AddressCard } from './components/AddressCard'
+import { DomainPicker } from './components/DomainPicker'
 import { MessageList } from './components/MessageList'
 import { MessageViewer } from './components/MessageViewer'
 import { NeonBackground } from './components/NeonBackground'
@@ -18,6 +19,9 @@ function App() {
     refresh,
     destroy,
     setMessages,
+    domainOptions,
+    preferredDomain,
+    setPreferredDomain,
   } = useMailbox({
     address: routeAddress,
     onAddressResolved: (addr) => setAddress(addr),
@@ -34,7 +38,7 @@ function App() {
   const copyAddress = useCallback(async () => {
     if (!session) return
     try {
-      await navigator.clipboard.writeText(session.account.address)
+      await navigator.clipboard.writeText(session.ctx.account.address)
       flashToast('Address copied to clipboard')
     } catch {
       flashToast('Copy failed — select the address manually')
@@ -74,7 +78,8 @@ function App() {
 
         <main className="mt-8 flex flex-1 flex-col gap-5">
           <AddressCard
-            address={session?.account.address ?? null}
+            address={session?.ctx.account.address ?? null}
+            providerLabel={session?.provider.info.label ?? null}
             status={status}
             lastRefreshed={lastRefreshed}
             onCopy={copyAddress}
@@ -83,10 +88,21 @@ function App() {
             onDelete={destroy}
           />
 
-          <OpenInboxInput
-            onOpen={openOther}
-            disabled={status === 'creating'}
-          />
+          <div className="flex flex-col gap-3 md:flex-row md:items-stretch">
+            <div className="md:w-64">
+              <DomainPicker
+                options={domainOptions}
+                value={preferredDomain}
+                onChange={setPreferredDomain}
+              />
+            </div>
+            <div className="flex-1">
+              <OpenInboxInput
+                onOpen={openOther}
+                disabled={status === 'creating'}
+              />
+            </div>
+          </div>
 
           {error && status === 'error' && (
             <div className="glass rounded-xl border border-red-500/50 p-4 text-sm text-red-200">
@@ -123,7 +139,8 @@ function App() {
 
       {openId && session && (
         <MessageViewer
-          token={session.token}
+          provider={session.provider}
+          ctx={session.ctx}
           messageId={openId}
           onClose={() => setOpenId(null)}
           onDeleted={handleDeleted}

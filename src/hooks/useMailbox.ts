@@ -1,32 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  type Account,
+  type DomainOption,
+  type MailboxContext,
   type MessageListItem,
-  MailTmError,
-  createAccount,
-  deleteAccount as apiDeleteAccount,
-  deleteMessage as apiDeleteMessage,
-  derivePassword,
-  getMe,
-  getToken,
-  listDomains,
-  listMessages,
+  type Provider,
+  allLiveDomainOptions,
+  PROVIDERS,
+  resolveProviderForAddress,
+} from '../lib/providers'
+import {
   normalizeAddress,
   randomPersonLocalPart,
 } from '../lib/mailtm'
 
-const STORAGE_PREFIX = 'neonmail.box.v2:'
+const STORAGE_PREFIX = 'neonmail.box.v3:'
 const POLL_INTERVAL_MS = 8000
 const ACCOUNT_MAX_AGE_MS = 30 * 24 * 3600 * 1000 // 30 days
 const MESSAGE_MAX_AGE_MS = 15 * 24 * 3600 * 1000 // 15 days
 
 export interface MailboxSession {
-  account: Account
-  token: string
+  provider: Provider
+  ctx: MailboxContext
   address: string
 }
 
 interface StoredSession {
+  providerName: Provider['info']['name']
   accountId: string
   address: string
   token: string
@@ -75,6 +74,10 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
   const [status, setStatus] = useState<MailboxStatus>('idle')
   const [error, setError] = useState<string | null>(null)
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null)
+  const [domainOptions, setDomainOptions] = useState<DomainOption[]>([])
+  const [preferredDomain, setPreferredDomain] = useState<string | null>(() => {
+    return localStorage.getItem('neonmail.preferredDomain')
+  })
   const pollRef = useRef<number | null>(null)
   const currentSessionRef = useRef<MailboxSession | null>(null)
 
@@ -82,26 +85,47 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
     currentSessionRef.current = session
   }, [session])
 
-  /** Delete messages older than MESSAGE_MAX_AGE_MS; returns the filtered list. */
+  // Load domain options on mount.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const opts = await allLiveDomainOptions()
+      if (cancelled) return
+      setDomainOptions(opts)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const pickNewAddress = useCallback((): string | null => {
+    const opts = domainOptions.length > 0 ? domainOptions : staticOptionsFallback()
+    if (opts.length === 0) return null
+    const chosen = preferredDomain
+      ? (opts.find((o) => o.domain === preferredDomain) ?? opts[0])
+      : opts[0]
+    return `${randomPersonLocalPart()}@${chosen.domain}`
+  }, [domainOptions, preferredDomain])
+
   const pruneOldMessages = useCallback(
-    async (token: string, items: MessageListItem[]): Promise<MessageListItem[]> => {
+    async (
+      provider: Provider,
+      ctx: MailboxContext,
+      items: MessageListItem[],
+    ): Promise<MessageListItem[]> => {
       const cutoff = Date.now() - MESSAGE_MAX_AGE_MS
-      const { stale, fresh } = items.reduce<{
-        stale: MessageListItem[]
-        fresh: MessageListItem[]
-      }>(
-        (acc, m) => {
-          const t = new Date(m.createdAt).getTime()
-          if (!Number.isNaN(t) && t < cutoff) acc.stale.push(m)
-          else acc.fresh.push(m)
-          return acc
-        },
-        { stale: [], fresh: [] },
-      )
-      if (stale.length === 0) return fresh
-      await Promise.allSettled(
-        stale.map((m) => apiDeleteMessage(token, m.id)),
-      )
+      const stale: MessageListItem[] = []
+      const fresh: MessageListItem[] = []
+      for (const m of items) {
+        const t = new Date(m.createdAt).getTime()
+        if (!Number.isNaN(t) && t < cutoff) stale.push(m)
+        else fresh.push(m)
+      }
+      if (stale.length > 0) {
+        await Promise.allSettled(
+          stale.map((m) => provider.deleteMessage(ctx, m.id)),
+        )
+      }
       return fresh
     },
     [],
@@ -111,163 +135,129 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
     async (s: MailboxSession): Promise<void> => {
       setStatus((current) => (current === 'ready' ? 'refreshing' : current))
       try {
-        const { items } = await listMessages(s.token)
-        const fresh = await pruneOldMessages(s.token, items)
-        // Drop the result if we have since switched to a different session.
+        const items = await s.provider.listMessages(s.ctx)
+        const fresh = await pruneOldMessages(s.provider, s.ctx, items)
         const live = currentSessionRef.current
-        if (live && live.account.id !== s.account.id) return
+        if (live && live.address !== s.address) return
         setMessages(fresh)
         setLastRefreshed(new Date())
         setStatus('ready')
         setError(null)
 
         // Account-lifetime rotation
-        const created = new Date(s.account.createdAt).getTime()
+        const created = new Date(s.ctx.account.createdAt).getTime()
         if (
           !Number.isNaN(created) &&
           Date.now() - created > ACCOUNT_MAX_AGE_MS
         ) {
-          // Delete the expired mailbox and generate a new random one.
           try {
-            await apiDeleteAccount(s.token, s.account.id)
+            await s.provider.deleteAccount(s.ctx)
           } catch {
             /* non-fatal */
           }
           clearStored(s.address)
-          // Trigger creation of a new random mailbox via the caller.
-          const domains = await listDomains()
-          const active =
-            domains.find((d) => d.isActive && !d.isPrivate) ?? domains[0]
-          if (active) {
-            const newAddr = `${randomPersonLocalPart()}@${active.domain}`
-            onAddressResolved(newAddr)
-          }
+          const next = pickNewAddress()
+          if (next) onAddressResolved(next)
         }
       } catch (e) {
-        const msg = e instanceof Error ? e.message : 'Failed to fetch mail'
-        setError(msg)
+        setError(e instanceof Error ? e.message : 'Failed to fetch mail')
         setStatus('error')
       }
     },
-    [onAddressResolved, pruneOldMessages],
+    [onAddressResolved, pickNewAddress, pruneOldMessages],
   )
 
-  /** Open (or create) a mailbox at a specific address using a derived password. */
   const openAtAddress = useCallback(
     async (rawAddress: string) => {
       const addr = normalizeAddress(rawAddress)
+      const provider = resolveProviderForAddress(addr)
+      if (!provider) {
+        setStatus('error')
+        setError(
+          `No provider supports the domain "${addr.split('@')[1] ?? ''}"`,
+        )
+        return
+      }
+
       setStatus('creating')
       setError(null)
       setMessages([])
       setSession(null)
 
       try {
-        const password = await derivePassword(addr)
-
-        // Try stored token first (fast path, avoids /token call)
+        // Try fast-path: resume stored session.
         const stored = loadStored(addr)
-        let account: Account | null = null
-        let token: string | null = null
-
-        if (stored) {
+        let ctx: MailboxContext | null = null
+        if (stored && stored.providerName === provider.info.name) {
           try {
-            const t = stored.token
-            await listMessages(t) // validate
-            token = t
-            account = {
-              id: stored.accountId,
-              address: stored.address,
-              quota: 0,
-              used: 0,
-              isDisabled: false,
-              isDeleted: false,
-              createdAt: stored.createdAt,
-              updatedAt: stored.createdAt,
+            ctx = {
+              account: {
+                id: stored.accountId,
+                address: stored.address,
+                createdAt: stored.createdAt,
+              },
+              token: stored.token,
             }
+            await provider.listMessages(ctx) // validate
           } catch {
-            // fall through to fresh auth
+            ctx = null
           }
         }
-
-        if (!token) {
-          // Try login; on 401/404 attempt to create the account, then retry.
-          try {
-            const t = await getToken(addr, password)
-            token = t.token
-            account = await getMe(token)
-          } catch (e) {
-            if (
-              e instanceof MailTmError &&
-              (e.status === 401 || e.status === 404)
-            ) {
-              try {
-                await createAccount(addr, password)
-              } catch (createErr) {
-                // 422 "already used" is OK here — the address exists, maybe
-                // created concurrently; we'll try to login below.
-                const isExists =
-                  createErr instanceof MailTmError &&
-                  createErr.status === 422
-                if (!isExists) throw createErr
-              }
-              const t = await getToken(addr, password)
-              token = t.token
-              account = await getMe(token)
-            } else {
-              throw e
-            }
-          }
+        if (!ctx) {
+          ctx = await provider.open(addr)
         }
 
-        if (!account || !token) throw new Error('Unable to open mailbox')
+        // Provider may canonicalize the address (e.g. mail.tm strips dots).
+        // If it did, sync the route so bookmarks/URLs match reality.
+        const canonical = ctx.account.address
+        if (canonical !== addr) {
+          onAddressResolved(canonical)
+        }
 
-        const s: MailboxSession = { account, token, address: addr }
+        const s: MailboxSession = { provider, ctx, address: canonical }
         saveStored({
-          accountId: account.id,
-          address: account.address,
-          token,
-          createdAt: account.createdAt,
+          providerName: provider.info.name,
+          accountId: ctx.account.id,
+          address: ctx.account.address,
+          token: ctx.token,
+          createdAt: ctx.account.createdAt,
         })
         setSession(s)
         setStatus('ready')
         await refresh(s)
       } catch (e) {
-        let msg = e instanceof Error ? e.message : 'Failed to open mailbox'
-        if (
-          e instanceof MailTmError &&
-          e.status === 422 &&
-          /already (used|taken|exists)/i.test(msg)
-        ) {
-          msg =
-            'That address exists but was created with a different password — can\'t open it here.'
+        // If this address is already registered (by us or a stranger) with a
+        // different password, auto-roll the local-part instead of surfacing
+        // a dead-end error — but only if the current route still points at
+        // the same address (i.e. the user hasn't navigated away).
+        const takenByOther =
+          e instanceof Error && /already registered/i.test(e.message)
+        if (takenByOther) {
+          const next = pickNewAddress()
+          if (next && next !== addr) {
+            onAddressResolved(next)
+            return
+          }
         }
-        setError(msg)
+        setError(e instanceof Error ? e.message : 'Failed to open mailbox')
         setStatus('error')
       }
     },
-    [refresh],
+    [onAddressResolved, pickNewAddress, refresh],
   )
 
-  /** Generate a random new address and open it. */
   const generateRandom = useCallback(async () => {
     setStatus('creating')
     setError(null)
-    try {
-      const domains = await listDomains()
-      const active =
-        domains.find((d) => d.isActive && !d.isPrivate) ?? domains[0]
-      if (!active) throw new Error('No mail.tm domain available')
-      const newAddr = normalizeAddress(
-        `${randomPersonLocalPart()}@${active.domain}`,
-      )
-      onAddressResolved(newAddr)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create mailbox')
+    const addr = pickNewAddress()
+    if (!addr) {
+      setError('No mail provider is available right now')
       setStatus('error')
+      return
     }
-  }, [onAddressResolved])
+    onAddressResolved(addr)
+  }, [onAddressResolved, pickNewAddress])
 
-  /** Destroy the current mailbox and generate a new random one. */
   const destroy = useCallback(async () => {
     const s = currentSessionRef.current
     if (!s) {
@@ -275,7 +265,7 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
       return
     }
     try {
-      await apiDeleteAccount(s.token, s.account.id)
+      await s.provider.deleteAccount(s.ctx)
     } catch {
       /* non-fatal */
     }
@@ -291,10 +281,14 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
     await refresh(s)
   }, [refresh])
 
-  // React to the requested address
+  const setPreferredDomainPersisted = useCallback((domain: string) => {
+    localStorage.setItem('neonmail.preferredDomain', domain)
+    setPreferredDomain(domain)
+  }, [])
+
+  // React to address prop changes.
   useEffect(() => {
     if (!address) {
-      // Bootstrap: generate a random address if we don't have one yet.
       if (!currentSessionRef.current && status !== 'creating') {
         void generateRandom()
       }
@@ -305,7 +299,7 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [address])
 
-  // Polling
+  // Polling.
   useEffect(() => {
     if (!session) return
     if (pollRef.current) window.clearInterval(pollRef.current)
@@ -329,5 +323,18 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
     openAtAddress,
     generateRandom,
     setMessages,
+    domainOptions,
+    preferredDomain,
+    setPreferredDomain: setPreferredDomainPersisted,
   }
+}
+
+function staticOptionsFallback(): DomainOption[] {
+  return PROVIDERS.flatMap((p) =>
+    p.info.domains.map((d) => ({
+      domain: d,
+      providerName: p.info.name,
+      providerLabel: p.info.label,
+    })),
+  )
 }

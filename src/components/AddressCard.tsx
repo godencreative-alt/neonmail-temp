@@ -3,6 +3,7 @@ import type { MailboxStatus } from '../hooks/useMailbox'
 
 interface Props {
   address: string | null
+  providerLabel: string | null
   status: MailboxStatus
   lastRefreshed: Date | null
   onCopy: () => void
@@ -22,6 +23,7 @@ function formatRelative(d: Date | null): string {
 
 export function AddressCard({
   address,
+  providerLabel,
   status,
   lastRefreshed,
   onCopy,
@@ -60,11 +62,18 @@ export function AddressCard({
           >
             {address ?? (status === 'creating' ? 'generating…' : '—')}
           </code>
-          <div className="mt-1 text-[11px] text-white/50">
-            last sync:{' '}
-            <span className="font-mono text-white/70">
-              {formatRelative(lastRefreshed)}
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/50">
+            <span>
+              last sync:{' '}
+              <span className="font-mono text-white/70">
+                {formatRelative(lastRefreshed)}
+              </span>
             </span>
+            {providerLabel && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-neon-violet/40 px-2 py-[1px] text-[10px] uppercase tracking-[0.2em] text-[#c4a9ff]">
+                via {providerLabel}
+              </span>
+            )}
           </div>
         </div>
 

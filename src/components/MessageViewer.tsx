@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  type MessageFull,
-  deleteMessage as apiDeleteMessage,
-  getMessage,
-  markSeen,
-} from '../lib/mailtm'
+import type {
+  MailboxContext,
+  MessageFull,
+  Provider,
+} from '../lib/providers'
 
 interface Props {
-  token: string
+  provider: Provider
+  ctx: MailboxContext
   messageId: string
   onClose: () => void
   onDeleted: (id: string) => void
@@ -17,7 +17,8 @@ interface Props {
 type View = 'rendered' | 'text'
 
 export function MessageViewer({
-  token,
+  provider,
+  ctx,
   messageId,
   onClose,
   onDeleted,
@@ -36,17 +37,10 @@ export function MessageViewer({
     setView('rendered')
     ;(async () => {
       try {
-        const msg = await getMessage(token, messageId)
+        const msg = await provider.getMessage(ctx, messageId)
         if (cancelled) return
         setFull(msg)
-        if (!msg.seen) {
-          try {
-            await markSeen(token, messageId)
-            onSeen(messageId)
-          } catch {
-            /* non-fatal */
-          }
-        }
+        if (!msg.seen) onSeen(messageId)
       } catch (e) {
         if (cancelled) return
         setError(e instanceof Error ? e.message : 'Failed to load message')
@@ -55,7 +49,7 @@ export function MessageViewer({
     return () => {
       cancelled = true
     }
-  }, [messageId, onSeen, token])
+  }, [ctx, messageId, onSeen, provider])
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -75,7 +69,7 @@ export function MessageViewer({
     if (!full) return
     setDeleting(true)
     try {
-      await apiDeleteMessage(token, full.id)
+      await provider.deleteMessage(ctx, full.id)
       onDeleted(full.id)
       onClose()
     } catch (e) {
@@ -235,7 +229,7 @@ export function MessageViewer({
                     </span>
                     <a
                       className="ml-3 rounded border border-neon-cyan/50 px-2 py-0.5 text-xs text-glow-cyan hover:bg-neon-cyan/10"
-                      href={`https://api.mail.tm${a.downloadUrl}`}
+                      href={a.downloadUrl}
                       target="_blank"
                       rel="noreferrer"
                     >
