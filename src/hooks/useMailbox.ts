@@ -12,13 +12,13 @@ import {
   listDomains,
   listMessages,
   normalizeAddress,
-  randomString,
+  randomPersonLocalPart,
 } from '../lib/mailtm'
 
 const STORAGE_PREFIX = 'neonmail.box.v2:'
 const POLL_INTERVAL_MS = 8000
 const ACCOUNT_MAX_AGE_MS = 30 * 24 * 3600 * 1000 // 30 days
-const MESSAGE_MAX_AGE_MS = 7 * 24 * 3600 * 1000 // 7 days
+const MESSAGE_MAX_AGE_MS = 15 * 24 * 3600 * 1000 // 15 days
 
 export interface MailboxSession {
   account: Account
@@ -139,7 +139,7 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
           const active =
             domains.find((d) => d.isActive && !d.isPrivate) ?? domains[0]
           if (active) {
-            const newAddr = `${randomString(10)}@${active.domain}`
+            const newAddr = `${randomPersonLocalPart()}@${active.domain}`
             onAddressResolved(newAddr)
           }
         }
@@ -258,7 +258,7 @@ export function useMailbox({ address, onAddressResolved }: UseMailboxOpts) {
         domains.find((d) => d.isActive && !d.isPrivate) ?? domains[0]
       if (!active) throw new Error('No mail.tm domain available')
       const newAddr = normalizeAddress(
-        `${randomString(10)}@${active.domain}`,
+        `${randomPersonLocalPart()}@${active.domain}`,
       )
       onAddressResolved(newAddr)
     } catch (e) {

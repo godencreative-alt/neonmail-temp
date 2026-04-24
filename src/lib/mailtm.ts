@@ -187,6 +187,50 @@ export function randomString(len = 12): string {
   return out
 }
 
+// Small pools kept diverse and kid-appropriate.
+const FIRST_NAMES = [
+  'alex', 'alice', 'aria', 'ava', 'bella', 'ben', 'cameron', 'chloe', 'claire',
+  'daniel', 'david', 'diego', 'elena', 'eli', 'emma', 'ethan', 'evan', 'fiona',
+  'grace', 'hana', 'henry', 'isla', 'ivan', 'jack', 'james', 'jamie', 'jane',
+  'jason', 'jenna', 'kai', 'kate', 'kenji', 'leo', 'liam', 'lily', 'luca',
+  'maya', 'mia', 'mila', 'nate', 'nina', 'noah', 'nora', 'olivia', 'owen',
+  'priya', 'ravi', 'riley', 'rosa', 'sam', 'sara', 'sofia', 'taro', 'theo',
+  'uma', 'victor', 'wren', 'yara', 'zane', 'zoe',
+]
+const LAST_NAMES = [
+  'adams', 'anderson', 'brown', 'carter', 'chen', 'davis', 'evans', 'fisher',
+  'garcia', 'gomez', 'green', 'hall', 'harris', 'hayes', 'hughes', 'ito',
+  'jackson', 'jensen', 'jones', 'kapoor', 'kim', 'king', 'kumar', 'lee',
+  'lewis', 'lopez', 'martin', 'miller', 'moore', 'morales', 'nakamura',
+  'nguyen', 'oliver', 'parker', 'patel', 'perez', 'powell', 'reed', 'reyes',
+  'rivera', 'rossi', 'ross', 'scott', 'shah', 'silva', 'singh', 'smith',
+  'sullivan', 'suzuki', 'tanaka', 'taylor', 'torres', 'turner', 'walker',
+  'watson', 'white', 'williams', 'wilson', 'wright', 'yamamoto', 'young',
+]
+const SEPARATORS = ['.', '_', ''] as const
+
+function pick<T>(xs: readonly T[]): T {
+  const i = Math.floor(Math.random() * xs.length)
+  return xs[i] as T
+}
+
+/**
+ * Generates a plausible human-looking mailbox local-part such as
+ * `maya.patel`, `leo_ross47`, or `claire.moore`. A short numeric suffix is
+ * sometimes appended to reduce collisions with existing mail.tm accounts.
+ */
+export function randomPersonLocalPart(): string {
+  const first = pick(FIRST_NAMES)
+  const last = pick(LAST_NAMES)
+  const sep = pick(SEPARATORS)
+  // 70% of the time add 1\u20133 digits so collisions stay rare.
+  const withNumber = Math.random() < 0.7
+  const suffix = withNumber
+    ? String(Math.floor(Math.random() * 900) + 10) // 10\u2013909
+    : ''
+  return `${first}${sep}${last}${suffix}`
+}
+
 export function randomPassword(): string {
   const alphabet =
     'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%'

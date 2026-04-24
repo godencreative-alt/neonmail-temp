@@ -41,17 +41,6 @@ function App() {
     }
   }, [flashToast, session])
 
-  const copyShareUrl = useCallback(async () => {
-    if (!session) return
-    const url = `${window.location.origin}/${encodeURIComponent(session.account.address)}`
-    try {
-      await navigator.clipboard.writeText(url)
-      flashToast('Share link copied — anyone with this URL can view the inbox')
-    } catch {
-      flashToast('Copy failed — select the URL manually')
-    }
-  }, [flashToast, session])
-
   const handleDeleted = useCallback(
     (id: string) => {
       setMessages((xs) => xs.filter((x) => x.id !== id))
@@ -89,7 +78,6 @@ function App() {
             status={status}
             lastRefreshed={lastRefreshed}
             onCopy={copyAddress}
-            onShare={copyShareUrl}
             onRefresh={refresh}
             onNew={destroy}
             onDelete={destroy}
@@ -116,7 +104,7 @@ function App() {
               </span>
               <div className="ml-auto flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-white/40">
                 <span className="inline-block h-1.5 w-1.5 animate-pulseGlow rounded-full bg-neon-green text-neon-green" />
-                auto-refresh · 7d retention
+                auto-refresh · 15d retention
               </div>
             </div>
             <MessageList
@@ -203,8 +191,8 @@ function FeatureStrip() {
       color: 'cyan',
     },
     {
-      title: '7-day retention',
-      body: 'Messages older than 7 days are deleted automatically on every refresh.',
+      title: '15-day retention',
+      body: 'Messages older than 15 days are deleted automatically on every refresh.',
       color: 'magenta',
     },
     {

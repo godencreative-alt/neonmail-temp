@@ -6,7 +6,6 @@ interface Props {
   status: MailboxStatus
   lastRefreshed: Date | null
   onCopy: () => void
-  onShare: () => void
   onRefresh: () => void
   onNew: () => void
   onDelete: () => void
@@ -26,7 +25,6 @@ export function AddressCard({
   status,
   lastRefreshed,
   onCopy,
-  onShare,
   onRefresh,
   onNew,
   onDelete,
@@ -83,13 +81,6 @@ export function AddressCard({
                 <IconCopy className="h-3.5 w-3.5" />
               )
             }
-          />
-          <NeonButton
-            onClick={onShare}
-            color="green"
-            disabled={!address}
-            label="Share"
-            icon={<IconShare className="h-3.5 w-3.5" />}
           />
           <NeonButton
             onClick={onRefresh}
@@ -249,24 +240,6 @@ function IconBolt(props: React.SVGProps<SVGSVGElement>) {
       {...props}
     >
       <path d="M13 3L4 14h7l-1 7 9-11h-7z" />
-    </svg>
-  )
-}
-function IconShare(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      <circle cx="5" cy="12" r="2.2" />
-      <circle cx="18" cy="6" r="2.2" />
-      <circle cx="18" cy="18" r="2.2" />
-      <path d="M7 11l9-4M7 13l9 4" />
     </svg>
   )
 }
