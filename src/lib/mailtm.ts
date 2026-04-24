@@ -197,4 +197,34 @@ export function randomPassword(): string {
   return out
 }
 
+// Salt is hard-coded so passwords are reproducible across clients — this is
+// intentional: anyone visiting /<address> should be able to open the inbox.
+// Disposable mail is meant to be public.
+const DERIVE_SALT = 'neonmail.v1:2024'
+
+/**
+ * Deterministically derive a password from an email address. Used so any
+ * client can open `/any-address@domain.com` without prior state. Returns a
+ * 43-char base64url string (ample entropy once you also know the salt).
+ */
+export async function derivePassword(address: string): Promise<string> {
+  const data = new TextEncoder().encode(
+    `${DERIVE_SALT}|${address.toLowerCase()}`,
+  )
+  const digest = await crypto.subtle.digest('SHA-256', data)
+  const bytes = new Uint8Array(digest)
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function normalizeAddress(input: string): string {
+  return input.trim().toLowerCase()
+}
+
+export function isValidAddress(input: string): boolean {
+  // mail.tm addresses must be username@domain — keep this permissive.
+  return /^[a-z0-9._+-]+@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(input.trim())
+}
+
 export { MailTmError }

@@ -3,9 +3,12 @@ import { AddressCard } from './components/AddressCard'
 import { MessageList } from './components/MessageList'
 import { MessageViewer } from './components/MessageViewer'
 import { NeonBackground } from './components/NeonBackground'
+import { OpenInboxInput } from './components/OpenInboxInput'
 import { useMailbox } from './hooks/useMailbox'
+import { useRoute } from './hooks/useRoute'
 
 function App() {
+  const { address: routeAddress, setAddress } = useRoute()
   const {
     session,
     messages,
@@ -15,28 +18,46 @@ function App() {
     refresh,
     destroy,
     setMessages,
-  } = useMailbox()
+  } = useMailbox({
+    address: routeAddress,
+    onAddressResolved: (addr) => setAddress(addr),
+  })
+
   const [openId, setOpenId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+
+  const flashToast = useCallback((msg: string, ms = 2200) => {
+    setToast(msg)
+    window.setTimeout(() => setToast(null), ms)
+  }, [])
 
   const copyAddress = useCallback(async () => {
     if (!session) return
     try {
       await navigator.clipboard.writeText(session.account.address)
-      setToast('Address copied to clipboard')
+      flashToast('Address copied to clipboard')
     } catch {
-      setToast('Copy failed — select the address manually')
+      flashToast('Copy failed — select the address manually')
     }
-    window.setTimeout(() => setToast(null), 2400)
-  }, [session])
+  }, [flashToast, session])
+
+  const copyShareUrl = useCallback(async () => {
+    if (!session) return
+    const url = `${window.location.origin}/${encodeURIComponent(session.account.address)}`
+    try {
+      await navigator.clipboard.writeText(url)
+      flashToast('Share link copied — anyone with this URL can view the inbox')
+    } catch {
+      flashToast('Copy failed — select the URL manually')
+    }
+  }, [flashToast, session])
 
   const handleDeleted = useCallback(
     (id: string) => {
       setMessages((xs) => xs.filter((x) => x.id !== id))
-      setToast('Message deleted')
-      window.setTimeout(() => setToast(null), 1800)
+      flashToast('Message deleted')
     },
-    [setMessages],
+    [flashToast, setMessages],
   )
 
   const handleSeen = useCallback(
@@ -48,6 +69,13 @@ function App() {
     [setMessages],
   )
 
+  const openOther = useCallback(
+    (addr: string) => {
+      setAddress(addr)
+    },
+    [setAddress],
+  )
+
   return (
     <div className="relative min-h-screen">
       <NeonBackground />
@@ -55,19 +83,25 @@ function App() {
       <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-6 sm:px-6 sm:py-10">
         <Header />
 
-        <main className="mt-8 flex flex-1 flex-col gap-6">
+        <main className="mt-8 flex flex-1 flex-col gap-5">
           <AddressCard
             address={session?.account.address ?? null}
             status={status}
             lastRefreshed={lastRefreshed}
             onCopy={copyAddress}
+            onShare={copyShareUrl}
             onRefresh={refresh}
             onNew={destroy}
             onDelete={destroy}
           />
 
+          <OpenInboxInput
+            onOpen={openOther}
+            disabled={status === 'creating'}
+          />
+
           {error && status === 'error' && (
-            <div className="glass neon-border rounded-xl border-red-500/40 p-4 text-sm text-red-200">
+            <div className="glass rounded-xl border border-red-500/50 p-4 text-sm text-red-200">
               <strong className="text-red-300">Error:</strong> {error}
             </div>
           )}
@@ -82,7 +116,7 @@ function App() {
               </span>
               <div className="ml-auto flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-white/40">
                 <span className="inline-block h-1.5 w-1.5 animate-pulseGlow rounded-full bg-neon-green text-neon-green" />
-                auto-refresh
+                auto-refresh · 7d retention
               </div>
             </div>
             <MessageList
@@ -126,24 +160,13 @@ function Header() {
       <a href="/" className="group flex items-center gap-3">
         <Logo />
         <div>
-          <div className="font-display text-2xl font-black tracking-[0.22em] text-glow-magenta sm:text-3xl animate-flicker">
+          <div className="animate-flicker font-display text-2xl font-black tracking-[0.22em] text-glow-magenta sm:text-3xl">
             NEONMAIL
           </div>
           <div className="-mt-1 font-mono text-[10px] uppercase tracking-[0.35em] text-neon-cyan/80">
-            disposable inbox · v1.0
+            disposable inbox · v1.1
           </div>
         </div>
-      </a>
-      <a
-        href="https://github.com/"
-        target="_blank"
-        rel="noreferrer"
-        className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/70 hover:border-neon-cyan/50 hover:text-glow-cyan sm:inline-flex"
-      >
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.64-1.33-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.53 9.53 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.6 1.03 2.69 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z" />
-        </svg>
-        source
       </a>
     </header>
   )
@@ -169,20 +192,24 @@ function Logo() {
 }
 
 function FeatureStrip() {
-  const items: { title: string; body: string; color: 'cyan' | 'magenta' | 'green' }[] = [
+  const items: {
+    title: string
+    body: string
+    color: 'cyan' | 'magenta' | 'green'
+  }[] = [
     {
-      title: 'No signup',
-      body: 'A random address is generated the moment you land. Share it anywhere.',
+      title: 'Sharable',
+      body: 'Every inbox has a permanent URL — anyone visiting it reads the same mailbox.',
       color: 'cyan',
     },
     {
-      title: 'Real inbox',
-      body: 'Receives real email over SMTP via mail.tm. Auto-polls every few seconds.',
+      title: '7-day retention',
+      body: 'Messages older than 7 days are deleted automatically on every refresh.',
       color: 'magenta',
     },
     {
-      title: 'Self-destruct',
-      body: 'Wipe the mailbox with one click. Nothing lingers on your machine.',
+      title: '30-day rotation',
+      body: 'Auto-generated mailboxes self-destruct after 30 days and roll to a new address.',
       color: 'green',
     },
   ]
@@ -223,8 +250,8 @@ function Footer() {
         >
           mail.tm
         </a>{' '}
-        API · Built with React, Vite &amp; Tailwind · Don&apos;t use for anything
-        sensitive.
+        API · Built with React, Vite &amp; Tailwind · Inboxes are public —
+        don&apos;t use for anything sensitive.
       </p>
     </footer>
   )

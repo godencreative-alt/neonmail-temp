@@ -6,6 +6,7 @@ interface Props {
   status: MailboxStatus
   lastRefreshed: Date | null
   onCopy: () => void
+  onShare: () => void
   onRefresh: () => void
   onNew: () => void
   onDelete: () => void
@@ -25,6 +26,7 @@ export function AddressCard({
   status,
   lastRefreshed,
   onCopy,
+  onShare,
   onRefresh,
   onNew,
   onDelete,
@@ -48,21 +50,19 @@ export function AddressCard({
   return (
     <section className="glass neon-border relative overflow-hidden rounded-2xl p-5 sm:p-6">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-neon-cyan to-transparent opacity-80" />
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <div className="mb-1 flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-neon-cyan/80">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+        <div className="min-w-0 md:flex-1">
+          <div className="mb-1 flex items-center gap-2 text-[10px] uppercase tracking-[0.2em] text-neon-cyan/80">
             <span className="inline-block h-2 w-2 animate-pulseGlow rounded-full bg-neon-green text-neon-green shadow-neon-green" />
             Your temporary address
           </div>
-          <div className="flex items-center gap-3">
-            <code
-              className="truncate font-mono text-lg text-glow-cyan sm:text-2xl"
-              title={address ?? ''}
-            >
-              {address ?? (status === 'creating' ? 'generating…' : '—')}
-            </code>
-          </div>
-          <div className="mt-1 text-xs text-white/50">
+          <code
+            className="block truncate font-mono text-sm text-glow-cyan sm:text-base md:text-lg"
+            title={address ?? ''}
+          >
+            {address ?? (status === 'creating' ? 'generating…' : '—')}
+          </code>
+          <div className="mt-1 text-[11px] text-white/50">
             last sync:{' '}
             <span className="font-mono text-white/70">
               {formatRelative(lastRefreshed)}
@@ -70,7 +70,7 @@ export function AddressCard({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-none flex-wrap gap-2">
           <NeonButton
             onClick={handleCopy}
             color="cyan"
@@ -78,11 +78,18 @@ export function AddressCard({
             label={copied ? 'Copied!' : 'Copy'}
             icon={
               copied ? (
-                <IconCheck className="h-4 w-4" />
+                <IconCheck className="h-3.5 w-3.5" />
               ) : (
-                <IconCopy className="h-4 w-4" />
+                <IconCopy className="h-3.5 w-3.5" />
               )
             }
+          />
+          <NeonButton
+            onClick={onShare}
+            color="green"
+            disabled={!address}
+            label="Share"
+            icon={<IconShare className="h-3.5 w-3.5" />}
           />
           <NeonButton
             onClick={onRefresh}
@@ -91,7 +98,7 @@ export function AddressCard({
             label={status === 'refreshing' ? 'Refreshing' : 'Refresh'}
             icon={
               <IconRefresh
-                className={`h-4 w-4 ${
+                className={`h-3.5 w-3.5 ${
                   status === 'refreshing' ? 'animate-spin' : ''
                 }`}
               />
@@ -102,14 +109,14 @@ export function AddressCard({
             color="magenta"
             disabled={loading}
             label="New address"
-            icon={<IconBolt className="h-4 w-4" />}
+            icon={<IconBolt className="h-3.5 w-3.5" />}
           />
           <NeonButton
             onClick={onDelete}
             color="red"
             disabled={loading || !address}
             label="Self-destruct"
-            icon={<IconTrash className="h-4 w-4" />}
+            icon={<IconTrash className="h-3.5 w-3.5" />}
           />
         </div>
       </div>
@@ -173,7 +180,7 @@ function NeonButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`group inline-flex items-center gap-2 rounded-lg border bg-white/5 px-3 py-2 text-sm font-semibold uppercase tracking-wider transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 ${c.text} ${c.border} ${c.glow} ${c.hover}`}
+      className={`group inline-flex items-center gap-1.5 rounded-md border bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 sm:text-xs ${c.text} ${c.border} ${c.glow} ${c.hover}`}
     >
       {icon}
       <span>{label}</span>
@@ -242,6 +249,24 @@ function IconBolt(props: React.SVGProps<SVGSVGElement>) {
       {...props}
     >
       <path d="M13 3L4 14h7l-1 7 9-11h-7z" />
+    </svg>
+  )
+}
+function IconShare(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <circle cx="5" cy="12" r="2.2" />
+      <circle cx="18" cy="6" r="2.2" />
+      <circle cx="18" cy="18" r="2.2" />
+      <path d="M7 11l9-4M7 13l9 4" />
     </svg>
   )
 }
